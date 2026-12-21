@@ -136,10 +136,17 @@ function windowMetrics(startMs: number, asOfMs: number, points: Point[], interva
   let stock = 0;
   let expectedDue = 0;
   let expectedMet = 0;
+  let expectedDueExcludingBlocked = 0;
+  let expectedMetExcludingBlocked = 0;
+  let archiveCohort = 0;
+  let archiveArchived = 0;
   const asOfDate = todayString(new Date(asOfMs));
   const windowStartDate = todayString(new Date(startMs));
   for (const point of points) {
     const inWindow = (time: number | null) => time !== null && time >= startMs && time <= asOfMs;
+    const isCancelled = point.cancelled !== null || point.requirement.status === "cancelled";
+    const blockedInWindow = (intervals.get(point.requirement.id) ?? [])
+      .some(([start, end]) => start <= asOfMs && end > startMs);
     if (inWindow(point.created)) created += 1;
     if (point.released !== null && inWindow(point.released)) {
       released += 1;
@@ -153,7 +160,13 @@ function windowMetrics(startMs: number, asOfMs: number, points: Point[], interva
     }
     if (inWindow(point.cancelled)) cancelled += 1;
     if (inWindow(point.archived) && point.requirement.status !== "cancelled") archived += 1;
-    if ((intervals.get(point.requirement.id) ?? []).some(([start, end]) => start <= asOfMs && end > startMs)) blocked += 1;
+    if (blockedInWindow) blocked += 1;
+    // Archive rate belongs to the release cohort, not to the archive event's
+    // own bucket. The snapshot is taken at the end of the release window.
+    if (!isCancelled && point.released !== null && inWindow(point.released)) {
+      archiveCohort += 1;
+      if (point.archived !== null && point.archived <= asOfMs) archiveArchived += 1;
+    }
     if (point.created <= asOfMs && (point.archived === null || point.archived > asOfMs)) stock += 1;
     const activeAtEnd = point.created <= asOfMs
       && (point.released === null || point.released > asOfMs)
@@ -162,12 +175,16 @@ function windowMetrics(startMs: number, asOfMs: number, points: Point[], interva
     // On-time launch ratio, grouped by expected launch date. Cancelled
     // requirements drop out entirely; dates not yet arrived stay uncounted
     // even when the requirement already shipped early.
-    const isCancelled = point.cancelled !== null || point.requirement.status === "cancelled";
     const expected = point.requirement.expectedDate;
     if (expected && !isCancelled && expected >= windowStartDate && expected <= asOfDate) {
-      expectedDue += 1;
       const releasedDate = point.released === null ? null : todayString(new Date(point.released));
-      if (releasedDate !== null && releasedDate <= expected) expectedMet += 1;
+      const met = releasedDate !== null && releasedDate <= expected;
+      expectedDue += 1;
+      if (met) expectedMet += 1;
+      if (!blockedInWindow) {
+        expectedDueExcludingBlocked += 1;
+        if (met) expectedMetExcludingBlocked += 1;
+      }
     }
   }
   releasedPoints.sort((a, b) => b.time - a.time || b.id - a.id);
@@ -176,6 +193,9 @@ function windowMetrics(startMs: number, asOfMs: number, points: Point[], interva
     net: created - cancelled - archived,
     releaseRatio: created ? released / created : null,
     expectedDue, expectedMet, expectedRatio: expectedDue ? expectedMet / expectedDue : null,
+    expectedDueExcludingBlocked, expectedMetExcludingBlocked,
+    expectedRatioExcludingBlocked: expectedDueExcludingBlocked ? expectedMetExcludingBlocked / expectedDueExcludingBlocked : null,
+    archiveCohort, archiveArchived, archiveRatio: archiveCohort ? archiveArchived / archiveCohort : null,
   };
 }
 
@@ -221,6 +241,9 @@ export function buildStats(input: StatsInput): StatsData {
       cancelled: metrics.cancelled,
       blocked: metrics.blocked,
       archived: metrics.archived,
+      archiveCohort: metrics.archiveCohort,
+      archiveArchived: metrics.archiveArchived,
+      archiveRatio: metrics.archiveRatio,
       overdue: metrics.overdue,
       lateReleased: metrics.lateReleased,
       lateReleasedHigh: metrics.lateReleasedHigh,
@@ -228,6 +251,9 @@ export function buildStats(input: StatsInput): StatsData {
       expectedDue: metrics.expectedDue,
       expectedMet: metrics.expectedMet,
       expectedRatio: metrics.expectedRatio,
+      expectedDueExcludingBlocked: metrics.expectedDueExcludingBlocked,
+      expectedMetExcludingBlocked: metrics.expectedMetExcludingBlocked,
+      expectedRatioExcludingBlocked: metrics.expectedRatioExcludingBlocked,
     };
   }).sort((a, b) => b.created - a.created || a.name.localeCompare(b.name, "zh-CN"));
   const byId = new Map(requirements.map(item => [item.id, item]));

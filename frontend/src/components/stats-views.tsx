@@ -471,24 +471,28 @@ export function StatsPage() {
           <section className="card stats-table-card">
             <div className="table-card-heading"><div><h2>团队对比<span className="small-label">{stats.range.label}</span></h2><p>区间累计；期末在途与高优逾期为当前值 · 点击团队「上线」数字可下钻明细</p></div><span className="subtle">共 {stats.teams.length} 个团队</span></div>
             <div className="management-table-scroll"><table className="stats-table">
-              <thead><tr><th>团队</th><th>新建</th><th>上线</th><th>逾期上线</th><th>取消</th><th>卡点</th><th>归档</th><th>期末在途</th><th>高优逾期</th><th>预期达成率</th></tr></thead>
+              <thead><tr><th>团队</th><th>新建</th><th>上线</th><th>逾期上线</th><th>取消</th><th>卡点</th><th>归档</th><th>期末在途</th><th>高优逾期</th><th>预期达成率</th><th>排除卡点预期达成率</th><th>归档率</th></tr></thead>
               <tbody>{stats.teams.map(team => <tr key={team.teamId}>
                 <td><span className={`stats-team-dot ${team.color}`} />{team.name}</td>
                 <td>{team.created}</td>
                 <td>{team.released > 0 ? <button type="button" className="stats-drill-trigger" onClick={() => setDrilldown({ kind: "team", teamId: team.teamId })} aria-label={`查看${team.name}${stats.range.label}上线的 ${team.released} 项需求`}>{team.released}</button> : team.released}</td>
                 <td title={`其中高优 ${team.lateReleasedHigh} 项`} className={team.lateReleased ? "text-red" : ""}>{team.lateReleased}（高优 {team.lateReleasedHigh}）</td><td>{team.cancelled}</td><td>{team.blocked}</td><td>{team.archived}</td><td>{team.stock}</td><td className={team.overdue ? "text-red" : ""}>{team.overdue}</td>
                 <td title={`按期 ${team.expectedMet} / 期望日已到 ${team.expectedDue}`}>{ratioText(team.expectedRatio)}</td>
-              </tr>)}{!stats.teams.length && <tr><td colSpan={10} className="stats-empty-cell">当前范围内没有团队数据</td></tr>}</tbody>
+                <td title={`排除卡点后按期 ${team.expectedMetExcludingBlocked} / 到期 ${team.expectedDueExcludingBlocked}`}>{ratioText(team.expectedRatioExcludingBlocked)}</td>
+                <td title={`统计区间期末已归档 ${team.archiveArchived} / 上线 ${team.archiveCohort}（不含取消）`}>{ratioText(team.archiveRatio)}</td>
+              </tr>)}{!stats.teams.length && <tr><td colSpan={12} className="stats-empty-cell">当前范围内没有团队数据</td></tr>}</tbody>
               <tfoot><tr><td>合计</td><td>{stats.range.created}</td><td>{stats.range.released}</td><td title={`其中高优 ${stats.range.lateReleasedHigh} 项`} className={stats.range.lateReleased ? "text-red" : ""}>{stats.range.lateReleased}（高优 {stats.range.lateReleasedHigh}）</td><td>{stats.range.cancelled}</td><td>{stats.range.blocked}</td><td>{stats.range.archived}</td><td>{stats.range.stock}</td><td>{stats.range.overdue}</td>
                 <td title={`按期 ${stats.range.expectedMet} / 期望日已到 ${stats.range.expectedDue}`}>{ratioText(stats.range.expectedRatio)}</td>
+                <td title={`排除卡点后按期 ${stats.range.expectedMetExcludingBlocked} / 到期 ${stats.range.expectedDueExcludingBlocked}`}>{ratioText(stats.range.expectedRatioExcludingBlocked)}</td>
+                <td title={`统计区间期末已归档 ${stats.range.archiveArchived} / 上线 ${stats.range.archiveCohort}（不含取消）`}>{ratioText(stats.range.archiveRatio)}</td>
               </tr></tfoot>
             </table></div>
           </section>
 
           <section className="card stats-table-card">
-            <div className="table-card-heading"><div><h2>周期明细<span className="small-label">最近在前</span></h2><p>逐期核对流入、流出、逾期上线与存量变化 · 点击各期「上线」数字可下钻明细</p></div><span className="subtle">上线 / 新建 = 当期上线数 ÷ 当期新建数；预期达成率 = 按期上线数 ÷ 期望日已到数{stats.missingExpected > 0 ? `；另有 ${stats.missingExpected} 项未填期望日期未计入` : ""}</span></div>
+            <div className="table-card-heading"><div><h2>周期明细<span className="small-label">最近在前</span></h2><p>逐期核对流入、流出、逾期上线与存量变化 · 点击各期「上线」数字可下钻明细</p></div><span className="subtle">上线 / 新建 = 当期上线数 ÷ 当期新建数；预期达成率 = 按期上线数 ÷ 期望日已到数{stats.missingExpected > 0 ? `；另有 ${stats.missingExpected} 项未填期望日期未计入` : ""}；排除卡点预期达成率剔除卡点区间与统计区间重叠的需求；归档率按上线需求归集、以周期期末为准</span></div>
             <div className="management-table-scroll"><table className="stats-table stats-period-table">
-              <thead><tr><th>周期</th><th>新建</th><th>上线</th><th>逾期上线（高优）</th><th>取消</th><th>卡点</th><th>归档</th><th>期末在途</th><th>净增</th><th>上线 / 新建</th><th>预期达成率</th></tr></thead>
+              <thead><tr><th>周期</th><th>新建</th><th>上线</th><th>逾期上线（高优）</th><th>取消</th><th>卡点</th><th>归档</th><th>期末在途</th><th>净增</th><th>上线 / 新建</th><th>预期达成率</th><th>排除卡点预期达成率</th><th>归档率</th></tr></thead>
               <tbody>{[...stats.buckets].reverse().map(bucket => <tr key={bucket.key} className={bucket.current ? "current" : ""}>
                 <td><span>{bucket.label}</span>{bucket.current && <Badge tone="blue">进行中</Badge>}</td>
                 <td>{bucket.created}</td>
@@ -496,6 +500,8 @@ export function StatsPage() {
                 <td title={`其中高优 ${bucket.lateReleasedHigh} 项`} className={bucket.lateReleased ? "text-red" : ""}>{bucket.lateReleased}（高优 {bucket.lateReleasedHigh}）</td><td>{bucket.cancelled}</td><td>{bucket.blocked}</td><td>{bucket.archived}</td><td>{bucket.stock}</td>
                 <td className={bucket.net < 0 ? "text-red" : ""}>{bucket.net > 0 ? "+" : ""}{bucket.net}</td><td>{ratioText(bucket.releaseRatio)}</td>
                 <td title={`按期 ${bucket.expectedMet} / 期望日已到 ${bucket.expectedDue}`}>{ratioText(bucket.expectedRatio)}</td>
+                <td title={`排除卡点后按期 ${bucket.expectedMetExcludingBlocked} / 到期 ${bucket.expectedDueExcludingBlocked}`}>{ratioText(bucket.expectedRatioExcludingBlocked)}</td>
+                <td title={`周期期末已归档 ${bucket.archiveArchived} / 上线 ${bucket.archiveCohort}（不含取消）`}>{ratioText(bucket.archiveRatio)}</td>
               </tr>)}</tbody>
             </table></div>
           </section>
@@ -522,6 +528,8 @@ export function StatsPage() {
         <div><Badge tone="neutral">在途存量 / 净增</Badge><p>在途 = 尚未归档的需求（含已上线待归档）。净增 = 当期新建 − 取消 − 归档，反映在途规模的变化。</p></div>
         <div><Badge tone="green">上线 / 新建</Badge><p>当期上线数 ÷ 当期新建数。大于 100% 说明当期交付量超过新增量，正在消化历史存量。</p></div>
         <div><Badge tone="teal">预期达成率</Badge><p>按期望上线/完成日期归集：期望日落在该周期、且期望日已到的需求（不含已取消）中，实际上线日不晚于期望上线/完成日（当天算按期）的占比。期望日未到的（含已提前上线）暂不计入，到期后计入；期望日已过仍未上线算未达成。{stats?.missingExpected ? `当前范围内有 ${stats.missingExpected} 项未填期望上线/完成日期，不计入该比率。` : "未填期望上线/完成日期的需求不计入该比率。"}</p></div>
+        <div><Badge tone="blue">排除卡点预期达成率</Badge><p>在原预期达成率范围内，剔除卡点区间与统计区间重叠的需求（含跨区间持续卡点），再计算按期上线数 ÷ 剩余期望日已到数。已取消、未填期望日期的需求仍不计入；若剔除后没有到期需求，显示为—。</p></div>
+        <div><Badge tone="teal">归档率</Badge><p>按统计区间内的实际上线时间归集，分母为不含取消的上线需求数，分子为截至统计区间期末已归档且非取消的需求数。后续周期归档不回溯到原上线周期；没有上线需求时显示为—。</p></div>
         <div><Badge tone="amber">高优逾期</Badge><p>期末仍未上线、优先级为高，且期望上线/完成日期早于期末的需求数；未填期望日期的不计入。它是期末未完成存量，不含已经上线的需求。</p></div>
         <div><Badge tone="red">逾期上线</Badge><p>按实际上线日期归属周/月；实际上线日期晚于期望上线/完成日期即计为逾期上线，所有优先级都会统计，并单列其中的高优数量。工作台只将未归档的逾期上线计入「全部逾期」及相应的「高优逾期」；归档后不再计入当前数量，但归档历史仍保留状态标记。</p></div>
       </div>
