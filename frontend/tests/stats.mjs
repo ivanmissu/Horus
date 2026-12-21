@@ -217,4 +217,66 @@ const filteredAlignment = buildStats({ requirements: alignmentItems, events: [],
 assert.deepEqual(filteredAlignment.current.releasedIds, [], "team filter scopes period drill-down IDs");
 assert.deepEqual(filteredAlignment.releasedItems, []);
 
+// ── 排除卡点后的预期达成率与归档率 ───────────────────────────────────────
+function metricRequirement(id, values) {
+  return {
+    ...requirements[0], id, title: `指标需求 ${id}`, teamId: "platform", expectedDate: null,
+    status: "active", stageId: "review", blocked: false, blockReason: "",
+    createdAt: "2026-10-01T02:00:00.000Z", updatedAt: "2026-10-01T02:00:00.000Z",
+    enteredAt: "2026-10-01T02:00:00.000Z", releasedAt: null, cancelledAt: null, archivedAt: null,
+    ...values,
+  };
+}
+
+// A 在本周期卡点，应从本周期及整个可见区间的新指标剔除；
+// C 只在上一周期卡点，不应影响当前周期，但会影响可见区间。
+const excludedBlockRequirements = [
+  metricRequirement(301, { expectedDate: "2026-10-20", status: "released", stageId: "released", releasedAt: "2026-10-19T02:00:00.000Z" }),
+  metricRequirement(302, { expectedDate: "2026-10-20" }),
+  metricRequirement(303, { teamId: "product", expectedDate: "2026-10-20", status: "released", stageId: "released", releasedAt: "2026-10-19T02:00:00.000Z" }),
+];
+const excludedBlockEvents = [
+  { requirementId: 301, type: "blocked", createdAt: "2026-10-19T01:00:00.000Z", estimated: false },
+  { requirementId: 301, type: "unblocked", createdAt: "2026-10-19T01:30:00.000Z", estimated: false },
+  { requirementId: 303, type: "blocked", createdAt: "2026-10-13T01:00:00.000Z", estimated: false },
+  { requirementId: 303, type: "unblocked", createdAt: "2026-10-13T02:00:00.000Z", estimated: false },
+];
+const excludedBlockStats = buildStats({ requirements: excludedBlockRequirements, events: excludedBlockEvents, teams, now, granularity: "week", periods: 3 });
+assert.equal(excludedBlockStats.current.expectedDue, 3, "original expected ratio keeps all due requirements");
+assert.equal(excludedBlockStats.current.expectedMet, 2);
+assert.equal(excludedBlockStats.current.expectedDueExcludingBlocked, 2, "current blocked A is removed from the denominator");
+assert.equal(excludedBlockStats.current.expectedMetExcludingBlocked, 1, "current blocked A is removed from the numerator");
+assert.equal(excludedBlockStats.current.expectedRatioExcludingBlocked, 0.5);
+assert.ok(Math.abs(excludedBlockStats.current.expectedRatio - 2 / 3) < 1e-9, "original expected ratio is unchanged");
+assert.equal(excludedBlockStats.range.expectedDueExcludingBlocked, 1, "A and C are both excluded from the visible range");
+assert.equal(excludedBlockStats.range.expectedMetExcludingBlocked, 0);
+assert.equal(excludedBlockStats.range.expectedRatioExcludingBlocked, 0);
+assert.equal(excludedBlockStats.teams.find(team => team.teamId === "platform").expectedDueExcludingBlocked, 1);
+assert.equal(excludedBlockStats.teams.find(team => team.teamId === "product").expectedDueExcludingBlocked, 0);
+assert.equal(excludedBlockStats.teams.find(team => team.teamId === "product").expectedRatioExcludingBlocked, null, "empty eligible cohort renders as an empty ratio");
+
+// 401 上线于上一周、归档于本周：上一周仍按期末快照为 0%，不会回溯；
+// 404 是取消需求，不进入归档率的分子或分母。
+const archiveRequirements = [
+  metricRequirement(401, { status: "released", stageId: "released", releasedAt: "2026-10-13T02:00:00.000Z", archivedAt: "2026-10-20T02:00:00.000Z" }),
+  metricRequirement(402, { status: "released", stageId: "released", releasedAt: "2026-10-20T02:00:00.000Z", archivedAt: "2026-10-20T03:00:00.000Z" }),
+  metricRequirement(403, { teamId: "product", status: "released", stageId: "released", releasedAt: "2026-10-20T04:00:00.000Z" }),
+  metricRequirement(404, { teamId: "product", status: "cancelled", stageId: "design", releasedAt: "2026-10-20T05:00:00.000Z", cancelledAt: "2026-10-20T06:00:00.000Z", archivedAt: "2026-10-20T06:00:00.000Z" }),
+  metricRequirement(405, { teamId: "product", status: "released", stageId: "released", releasedAt: "2026-10-20T06:00:00.000Z", archivedAt: "2026-10-21T03:00:00.000Z" }),
+];
+const archiveStats = buildStats({ requirements: archiveRequirements, events: [], teams, now, granularity: "week", periods: 3 });
+assert.equal(archiveStats.previous.key, "2026-10-12");
+assert.equal(archiveStats.previous.archiveCohort, 1);
+assert.equal(archiveStats.previous.archiveArchived, 0, "later archive does not change the prior period-end snapshot");
+assert.equal(archiveStats.previous.archiveRatio, 0);
+assert.equal(archiveStats.current.archiveCohort, 3, "cancelled release 404 is excluded from the cohort");
+assert.equal(archiveStats.current.archiveArchived, 2);
+assert.ok(Math.abs(archiveStats.current.archiveRatio - 2 / 3) < 1e-9);
+assert.equal(archiveStats.range.archiveCohort, 4);
+assert.equal(archiveStats.range.archiveArchived, 3, "range includes the later archive for its release cohort");
+assert.equal(archiveStats.range.archiveRatio, 0.75);
+assert.equal(archiveStats.teams.find(team => team.teamId === "platform").archiveRatio, 1);
+assert.equal(archiveStats.teams.find(team => team.teamId === "product").archiveRatio, 0.5);
+assert.equal(archiveStats.buckets.find(bucket => bucket.key === "2026-10-05").archiveRatio, null, "no release cohort means no archive rate");
+
 console.log("STATISTICS BUCKET TESTS PASSED");

@@ -44,12 +44,15 @@ const samples: Sample[] = [
   ["product", "移动端消息聚合", 1, 0, "low", 10, "许诺"],
   ["product", "品牌官网视觉走查与设计交付", 7, 1, "low", -4, "许诺"],
   ["data", "经营数据看板 2.0", 4, 2, "high", 5, "周亦舟"],
-  ["data", "用户行为埋点规范升级", 6, 3, "medium", 3, "沈言", "依赖业务端补齐埋点字段"],
+  // Expected today and still blocked: included in the original due cohort,
+  // but removed from the excluding-blocked cohort.
+  ["data", "用户行为埋点规范升级", 6, 3, "medium", 0, "沈言", "依赖业务端补齐埋点字段"],
   ["data", "实时指标口径统一", 11, 5, "high", -3, "沈言"],
   ["data", "数据质量自动巡检", 9, 0, "low", null, "顾辰"],
   ["infra", "容器资源弹性伸缩", 2, 1, "high", 10, "林小满"],
   ["infra", "CI/CD 构建缓存优化", 5, 2, "medium", 4, "陆川"],
-  ["infra", "生产环境日志链路升级", 13, 3, "medium", 4, "陆川", "等待基础资源扩容审批"],
+  // A second due-but-blocked example for the infrastructure team.
+  ["infra", "生产环境日志链路升级", 13, 3, "medium", 0, "陆川", "等待基础资源扩容审批"],
 ];
 const requirements: Requirement[] = samples.map(([teamId, title, age, stage, priority, expected, owner, block], index) => ({
   id: index + 1, teamId, title, description: `推进${title}，提升团队交付质量。`, priority, owner,
@@ -61,10 +64,13 @@ const requirements: Requirement[] = samples.map(([teamId, title, age, stage, pri
 for (const [index, team] of teams.entries()) {
   const createdThisWeek = index <= 1;
   const finishTime = createdThisWeek ? thisWeekDone : ago(4);
+  // Data and infrastructure also have an unblocked, on-time release in the
+  // current period, so excluding a blocked requirement changes the ratio.
+  const reviewExpectedOffset = team.id === "data" || team.id === "infra" ? 0 : index === 0 ? -6 : createdThisWeek ? 2 : -4;
   requirements.push({
     id: samples.length + index + 1, teamId: team.id, title: `${team.name}上线交付回顾`,
     description: "已通过上线验收，正式交付使用。", priority: "medium", owner: "林小满",
-    expectedDate: due(index === 0 ? -6 : createdThisWeek ? 2 : -4), stageId: "released", enteredAt: finishTime, blocked: false, blockReason: "",
+    expectedDate: due(reviewExpectedOffset), stageId: "released", enteredAt: finishTime, blocked: false, blockReason: "",
     status: "released", source: "手工录入", externalId: null, createdBy: "preview-owner",
     updatedBy: "preview-owner", createdAt: createdThisWeek ? thisWeekCreated : ago(21), updatedAt: finishTime, releasedAt: finishTime, cancelledAt: null,
     archivedAt: index === 0 ? null : finishTime,

@@ -45,6 +45,12 @@ export type StatsBucket = {
   blocked: number;
   /** Released requirements archived during this bucket (cancellations are counted separately). */
   archived: number;
+  /** Non-cancelled requirements released in this bucket, used as the archive-rate denominator. */
+  archiveCohort: number;
+  /** Of `archiveCohort`, requirements archived by the bucket end. */
+  archiveArchived: number;
+  /** archiveArchived / archiveCohort, or null when the release cohort is empty. */
+  archiveRatio: number | null;
   /** High-priority active requirements past their expected date at the bucket end. */
   overdue: number;
   /** Requirements released in this bucket after their expected date (all priorities). */
@@ -63,6 +69,12 @@ export type StatsBucket = {
   expectedMet: number;
   /** expectedMet / expectedDue, or null when nothing is due yet. */
   expectedRatio: number | null;
+  /** The original due cohort with requirements whose block interval overlaps this bucket removed. */
+  expectedDueExcludingBlocked: number;
+  /** On-time launches among `expectedDueExcludingBlocked`. */
+  expectedMetExcludingBlocked: number;
+  /** expectedMetExcludingBlocked / expectedDueExcludingBlocked, or null when no eligible requirements remain. */
+  expectedRatioExcludingBlocked: number | null;
 };
 export type StatsTeamRow = {
   teamId: string;
@@ -75,6 +87,12 @@ export type StatsTeamRow = {
   cancelled: number;
   blocked: number;
   archived: number;
+  /** Non-cancelled requirements released in the visible range, used as the archive-rate denominator. */
+  archiveCohort: number;
+  /** Of `archiveCohort`, requirements archived by the end of the visible range. */
+  archiveArchived: number;
+  /** archiveArchived / archiveCohort, or null when the release cohort is empty. */
+  archiveRatio: number | null;
   overdue: number;
   lateReleased: number;
   lateReleasedHigh: number;
@@ -83,6 +101,9 @@ export type StatsTeamRow = {
   expectedDue: number;
   expectedMet: number;
   expectedRatio: number | null;
+  expectedDueExcludingBlocked: number;
+  expectedMetExcludingBlocked: number;
+  expectedRatioExcludingBlocked: number | null;
 };
 export type StatsData = {
   granularity: StatsGranularity;
