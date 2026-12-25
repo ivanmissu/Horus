@@ -447,5 +447,7 @@ body{font-family:"Inter Variable","Noto Sans SC Variable",-apple-system,BlinkMac
 .preview-today>strong{display:block;font-weight:550;color:#657084;margin-bottom:5px}
 .preview-today ul{margin:0;padding:0;list-style:none}
 .preview-today li{position:relative;padding-left:12px}
-.preview-today li+li{margin-top:3px}
+.preview-today li+li{margin-top:7px}
+.preview-today li>strong{display:block;font-weight:550;color:#657084}
+.preview-today li>span{display:block;font-size:10px;color:#9ba8ba}
 .preview-today li::before{content:"·";position:absolute;left:2px;color:#b7c0cd}
