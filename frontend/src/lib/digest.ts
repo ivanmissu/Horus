@@ -82,14 +82,15 @@ export function composeDigest(allRequirements: Requirement[], allTeams: Team[], 
     const team = allTeams.find(t => t.id === r.teamId)?.name || "";
     // 卡点信息标红：「卡点：」标签标红并加粗，卡点原因标红但不加粗；标题与逾期信息保持原色。
     const notes = [r.blocked ? `${BLOCKED_LABEL}${red(clean(r.blockReason))}` : "", isAnyOverdue(r, today) ? `逾期 ${daysOverdue(r.expectedDate!, today)} 天 · 优先级：${PRIORITY_LABELS[r.priority]}（期望上线/完成 ${r.expectedDate}）` : ""].filter(Boolean).join("；");
-    return `- **${clean(r.title)}** · ${clean(team)}\n  ${notes} · 负责人：${clean(r.owner || "未指定")}`;
+    // 需求名称独占一行，团队与负责人、卡点/逾期说明各自换行，便于在群里快速扫读。
+    return `- **${clean(r.title)}**\n  ${clean(team)} · 负责人：${clean(r.owner || "未指定")}\n  ${notes}`;
   });
   const dueToday = dueTodayRequirements(allRequirements, today);
   // 今日待上线紧随异常明细，历史待归档之前；没有待上线需求时整块隐藏。
   const dueTodaySection = dueToday.length
     ? `\n\n**今日待上线（${dueToday.length} 项）**\n${dueToday.map(r => {
       const team = allTeams.find(t => t.id === r.teamId)?.name || "未分配团队";
-      return `- **${clean(r.title)}** · ${clean(team)} · 优先级：${PRIORITY_LABELS[r.priority]} · 负责人：${clean(r.owner || "未指定")}`;
+      return `- **${clean(r.title)}**\n  ${clean(team)} · 优先级：${PRIORITY_LABELS[r.priority]} · 负责人：${clean(r.owner || "未指定")}`;
     }).join("\n")}`
     : "";
   const pendingArchiveTeams = countPendingArchiveByTeam(allRequirements, allTeams, refNow);

@@ -48,17 +48,23 @@ const BLOCKED_LABEL = `**${RED("卡点：")}**`;
 assert.match(line("需求 1"), /\*\*<font color="#FF0000">卡点：<\/font>\*\*<font color="#FF0000">等待安全团队确认<\/font>；逾期 3 天 · 优先级：高（期望上线\/完成 2026-10-18）/);
 assert.match(line("需求 2"), /逾期 11 天 · 优先级：中（期望上线\/完成 2026-10-10）/);
 assert.match(line("需求 3"), /逾期 1 天 · 优先级：低（期望上线\/完成 2026-10-20）/);
-assert.match(line("需求 7"), /^- \*\*需求 7\*\* · 平台组\n {2}\*\*<font color="#FF0000">卡点：<\/font>\*\*<font color="#FF0000">等待第三方接口<\/font> · 负责人：林小满$/m);
+assert.match(line("需求 7"), /^- \*\*需求 7\*\*\n {2}平台组 · 负责人：林小满\n {2}\*\*<font color="#FF0000">卡点：<\/font>\*\*<font color="#FF0000">等待第三方接口<\/font>$/m);
 assert.ok(!line("需求 4") && !line("需求 5") && !line("需求 6"), "未到期、已上线、未填日期的需求都不推送");
 
+// 版式：需求名称独占一行，团队与负责人、卡点/逾期说明各自换行。
+assert.match(line("需求 1"), /^- \*\*需求 1\*\*\n/m, "需求名称独立成行，不与团队挤在一行");
+assert.ok(line("需求 1").split("\n")[1] === "  平台组 · 负责人：林小满", "团队与负责人单独一行");
+assert.ok(line("需求 1").split("\n")[2].startsWith(`  ${BLOCKED_LABEL}`), "卡点/逾期说明单独一行、承接团队行缩进");
+assert.equal(line("需求 1").split("\n").length, 3, "异常需求固定三行：名称 / 团队·负责人 / 说明");
+
 // 标红范围：「卡点：」标签标红加粗，卡点原因只标红；需求标题保持普通加粗黑字，不带 🔴 兜底。
-assert.ok(line("需求 1").startsWith("- **需求 1** · 平台组"), "卡点需求的标题保持普通加粗黑字");
+assert.ok(line("需求 1").startsWith("- **需求 1**\n  平台组"), "卡点需求的标题保持普通加粗黑字");
 assert.ok(line("需求 1").includes(`${BLOCKED_LABEL}${RED("等待安全团队确认")}`), "「卡点：」加粗标红，原因标红");
 assert.ok(!line("需求 1").includes(`**${RED("等待安全团队确认")}**`), "卡点原因不加粗");
 assert.ok(!line("需求 1").includes("🔴"), "去掉 🔴 兜底标识");
 assert.ok(!line("需求 1").includes(RED("需求 1")), "标题不再标红");
 assert.ok(!line("需求 1").includes(RED("逾期")), "逾期信息保持原色");
-assert.ok(line("需求 2").startsWith("- **需求 2** · 平台组"), "无卡点的逾期需求不改标题样式");
+assert.ok(line("需求 2").startsWith("- **需求 2**\n  平台组"), "无卡点的逾期需求同样是名称独立成行");
 assert.ok(!line("需求 2").includes("<font") && !line("需求 2").includes("🔴"), "无卡点的逾期需求不标红");
 assert.doesNotMatch(digest.markdown, /🔴/, "整条摘要不再出现 🔴");
 assert.match(digest.markdown, /\[打开 Horus 工作台\]\(https:\/\/horus\.example\.com\)/);
@@ -68,7 +74,7 @@ assert.equal(digest.overdueCount, 3);
 assert.match(line("需求 3"), /优先级：低/, "低优先级逾期同样进入摘要");
 
 // 上次未送达的内容合并进来，并保持去重
-const pending = ["- **需求 2** · 平台组\n  逾期 11 天 · 优先级：中（期望上线/完成 2026-10-10） · 负责人：林小满", "- **遗留需求** · 平台组\n  卡点：等待排期 · 负责人：张铭"];
+const pending = ["- **需求 2**\n  平台组 · 负责人：林小满\n  逾期 11 天 · 优先级：中（期望上线/完成 2026-10-10）", "- **遗留需求**\n  平台组 · 负责人：张铭\n  **<font color=\"#FF0000\">卡点：</font>**<font color=\"#FF0000\">等待排期</font>"];
 const retry = composeDigest(requirements, [team], today, pending, "");
 assert.equal(retry.merged.length, 5, "遗留行与今日行合并去重");
 assert.match(retry.markdown, /含上次未送达摘要/);
@@ -160,8 +166,8 @@ const dueTodayDigest = composeDigest(dueTodayReqs, [team, productTeam], today, [
 assert.equal(dueTodayDigest.dueTodayCount, 2, "今日待上线只统计今天到期、仍在流程中且无卡点的需求");
 assert.deepEqual(dueTodayDigest.dueToday.map(r => r.id), [40, 41]);
 assert.match(dueTodayDigest.markdown, /^\*\*今日待上线（2 项）\*\*$/m);
-assert.match(dueTodayDigest.markdown, /^- \*\*今天上线 A\*\* · 平台组 · 优先级：高 · 负责人：张铭$/m);
-assert.match(dueTodayDigest.markdown, /^- \*\*今天上线 B\*\* · 产品组 · 优先级：低 · 负责人：周未$/m);
+assert.match(dueTodayDigest.markdown, /^- \*\*今天上线 A\*\*\n {2}平台组 · 优先级：高 · 负责人：张铭$/m, "今日待上线：名称独占一行，团队/优先级/负责人在下一行");
+assert.match(dueTodayDigest.markdown, /^- \*\*今天上线 B\*\*\n {2}产品组 · 优先级：低 · 负责人：周未$/m);
 assert.equal(dueTodayDigest.blockedCount, 1);
 assert.ok(dueTodayDigest.merged.some(item => item.includes("今天到期但有卡点")), "有卡点的需求仍在异常区列出");
 assert.ok(!dueTodayDigest.merged.some(item => item.includes("今天上线 A")), "今日待上线不进入失败重试队列，避免次日推送过期内容");
