@@ -41,11 +41,20 @@ assert.doesNotMatch(digest.markdown, /待归档/, "全局无历史未归档时�
 assert.doesNotMatch(digest.markdown, /高优逾期/, "摘要不再把逾期收窄成高优逾期");
 
 const line = title => digest.merged.find(item => item.includes(title));
-assert.match(line("需求 1"), /卡点：等待安全团队确认；逾期 3 天 · 优先级：高（期望上线\/完成 2026-10-18）/);
+// 钉钉 markdown 没有官方颜色语法，卡点信息靠 <font color="#FF0000">（双引号 + 6 位十六进制）标红，并用 🔴 兜底。
+const RED = text => `<font color="#FF0000">${text}</font>`;
+assert.match(line("需求 1"), /卡点：<font color="#FF0000">等待安全团队确认<\/font>；逾期 3 天 · 优先级：高（期望上线\/完成 2026-10-18）/);
 assert.match(line("需求 2"), /逾期 11 天 · 优先级：中（期望上线\/完成 2026-10-10）/);
 assert.match(line("需求 3"), /逾期 1 天 · 优先级：低（期望上线\/完成 2026-10-20）/);
-assert.match(line("需求 7"), /^- \*\*需求 7\*\* · 平台组\n {2}卡点：等待第三方接口 · 负责人：林小满$/m);
+assert.match(line("需求 7"), /^- 🔴 \*\*<font color="#FF0000">需求 7<\/font>\*\* · 平台组\n {2}卡点：<font color="#FF0000">等待第三方接口<\/font> · 负责人：林小满$/m);
 assert.ok(!line("需求 4") && !line("需求 5") && !line("需求 6"), "未到期、已上线、未填日期的需求都不推送");
+
+// 标红范围：卡点需求的标题与卡点原因标红，逾期信息保持原色；无卡点的逾期需求既不标红也不加 🔴。
+assert.ok(line("需求 1").startsWith(`- 🔴 **${RED("需求 1")}** · 平台组`), "卡点需求的标题标红并带 🔴 兜底");
+assert.ok(line("需求 1").includes(`卡点：${RED("等待安全团队确认")}`), "卡点原因标红");
+assert.ok(!line("需求 1").includes(RED("逾期")), "逾期信息保持原色");
+assert.ok(line("需求 2").startsWith("- **需求 2** · 平台组"), "无卡点的逾期需求不改标题样式");
+assert.ok(!line("需求 2").includes("<font") && !line("需求 2").includes("🔴"), "无卡点的逾期需求不标红");
 assert.match(digest.markdown, /\[打开 Horus 工作台\]\(https:\/\/horus\.example\.com\)/);
 
 // 优先级用简短标签，避免「高优先级 · 优先级：高优先级」这类重复表述
@@ -127,5 +136,44 @@ assert.equal(upcoming.merged.length, 0);
 // 本周创建的需求照常推送。
 const current = composeDigest([row(11, { blocked: true, blockReason: "本周卡点", createdAt: "2026-10-20T01:00:00.000Z" })], [team], today, [], "");
 assert.equal(current.blockedCount, 1);
+
+// 今日待上线：期望上线日期=今天（北京时间）、仍在流程中，且未进入卡点/逾期异常区；没有时整块隐藏。
+const dueTodayReqs = [
+  row(40, { title: "今天上线 A", expectedDate: today, priority: "high", owner: "张铭" }),
+  row(41, { title: "今天上线 B", expectedDate: today, priority: "low", teamId: "product", owner: "周未" }),
+  // 今天到期但有卡点：已在异常区逐条列出，不在今日待上线里重复出现
+  row(42, { title: "今天到期但有卡点", expectedDate: today, blocked: true, blockReason: "等待测试环境" }),
+  // 今天到期但已上线 / 已取消 / 下周待启动：都不属于「今日待上线」
+  row(43, { title: "今天已上线", status: "released", expectedDate: today, releasedAt: "2026-10-21T02:00:00.000Z" }),
+  row(44, { title: "今天已取消", status: "cancelled", expectedDate: today }),
+  row(45, { title: "下周才启动", expectedDate: today, createdAt: "2026-10-26T01:00:00.000Z" }),
+  // 期望日期不是今天：不进入今日待上线
+  row(46, { title: "明天上线", expectedDate: "2026-10-22" }),
+];
+const dueTodayDigest = composeDigest(dueTodayReqs, [team, productTeam], today, [], "https://horus.example.com");
+assert.equal(dueTodayDigest.dueTodayCount, 2, "今日待上线只统计今天到期、仍在流程中且无卡点的需求");
+assert.deepEqual(dueTodayDigest.dueToday.map(r => r.id), [40, 41]);
+assert.match(dueTodayDigest.markdown, /^\*\*今日待上线（2 项）\*\*$/m);
+assert.match(dueTodayDigest.markdown, /^- \*\*今天上线 A\*\* · 平台组 · 优先级：高 · 负责人：张铭$/m);
+assert.match(dueTodayDigest.markdown, /^- \*\*今天上线 B\*\* · 产品组 · 优先级：低 · 负责人：周未$/m);
+assert.equal(dueTodayDigest.blockedCount, 1);
+assert.ok(dueTodayDigest.merged.some(item => item.includes("今天到期但有卡点")), "有卡点的需求仍在异常区列出");
+assert.ok(!dueTodayDigest.merged.some(item => item.includes("今天上线 A")), "今日待上线不进入失败重试队列，避免次日推送过期内容");
+const dueIndex = dueTodayDigest.markdown.indexOf("**今日待上线（2 项）**");
+assert.ok(dueIndex > dueTodayDigest.markdown.indexOf("今天到期但有卡点"), "今日待上线位于异常明细之后");
+assert.ok(dueIndex < dueTodayDigest.markdown.indexOf("[打开 Horus 工作台]"), "今日待上线位于工作台链接之前");
+assert.doesNotMatch(dueTodayDigest.markdown, /今天已上线|今天已取消|下周才启动|明天上线/, "已上线、已取消、下周待启动与非今日到期的需求都不出现");
+
+// 有历史待归档时，今日待上线排在历史待归档之前。
+const bothDigest = composeDigest([
+  ...dueTodayReqs,
+  row(47, { title: "历史待归档", status: "released", releasedAt: "2026-10-12T08:00:00.000Z", archivedAt: null }),
+], [team, productTeam], today, [], "");
+assert.match(bothDigest.markdown, /^\*\*今日待上线（2 项）\*\*$/m);
+assert.ok(bothDigest.markdown.indexOf("今日待上线") < bothDigest.markdown.indexOf("**历史待归档**"), "今日待上线在历史待归档之前");
+
+// 今天没有待上线需求时整块隐藏（不输出空区块）。
+assert.doesNotMatch(digest.markdown, /今日待上线/, "没有今日待上线需求时不显示该区块");
+assert.doesNotMatch(composeDigest([row(48, { expectedDate: today, blocked: true, blockReason: "等待排期" })], [team], today, [], "").markdown, /今日待上线/, "今天到期的需求都有卡点时，今日待上线为空并隐藏");
 
 console.log("DIGEST CONTENT TESTS PASSED");

@@ -4,6 +4,14 @@ import type { Requirement, Team } from "./types.ts";
 /** Neutralize Markdown/control characters before a value is embedded in a DingTalk message. */
 export const clean = (value: string) => value.replace(/[\r\n]/g, " ").replace(/([*\[\]<>])/g, "\\$1");
 
+/**
+ * 钉钉 markdown 官方语法没有颜色，靠 `<font color="#RRGGBB">` 生效：
+ * 色值必须是双引号包裹的 6 位十六进制，PC 与手机端才会同时渲染（英文色名仅 PC 生效）。
+ */
+const red = (value: string) => `<font color="#FF0000">${value}</font>`;
+/** 兜底标识：个别客户端不渲染 font 标签时，卡点需求依然一眼可辨。 */
+const BLOCKED_MARK = "🔴";
+
 export type TeamArchiveCount = { teamId: string; name: string; count: number };
 
 /**
@@ -35,8 +43,24 @@ export function countPendingArchiveByTeam(allRequirements: Requirement[], allTea
 }
 
 /**
- * Build the daily DingTalk digest: 卡点 + 逾期 of **any** priority, plus per-team counts of
- * historical pending-archive requirements (count only, no requirement details; hidden when 0).
+ * 今日待上线：期望上线/完成日期就是今天（北京时间）、仍在流程中（未上线/未取消），
+ * 且没有进入卡点/逾期异常区的需求——同一条需求不在摘要里重复出现。
+ */
+export function dueTodayRequirements(allRequirements: Requirement[], now: string | Date = new Date()) {
+  const today = todayString(now);
+  return allRequirements.filter(r => {
+    if (r.status !== "active" || !r.expectedDate || r.expectedDate.slice(0, 10) !== today) return false;
+    // 下周待启动的需求还没有真正进入流程。
+    const created = new Date(r.createdAt);
+    if (Number.isFinite(created.getTime()) && todayString(created) > today) return false;
+    // 已在卡点/逾期异常区逐条列出的需求不再重复出现（今天到期的需求本身不算逾期）。
+    return !r.blocked && !isAnyOverdue(r, now);
+  });
+}
+
+/**
+ * Build the daily DingTalk digest: 卡点 + 逾期 of **any** priority, plus 今日待上线 and per-team counts
+ * of historical pending-archive requirements (count only, no requirement details; hidden when 0).
  *
  * 逾期 here deliberately does not reuse the workbench's 高优逾期 rule — every requirement past its
  * expected 上线/完成 date has to reach the group, so the priority is spelled out in the line instead
@@ -56,9 +80,19 @@ export function composeDigest(allRequirements: Requirement[], allTeams: Team[], 
   const overdueCount = current.filter(r => isAnyOverdue(r, today)).length;
   const items = current.filter(r => r.blocked || isAnyOverdue(r, today)).map(r => {
     const team = allTeams.find(t => t.id === r.teamId)?.name || "";
-    const notes = [r.blocked ? `卡点：${clean(r.blockReason)}` : "", isAnyOverdue(r, today) ? `逾期 ${daysOverdue(r.expectedDate!, today)} 天 · 优先级：${PRIORITY_LABELS[r.priority]}（期望上线/完成 ${r.expectedDate}）` : ""].filter(Boolean).join("；");
-    return `- **${clean(r.title)}** · ${clean(team)}\n  ${notes} · 负责人：${clean(r.owner || "未指定")}`;
+    // 卡点信息标红：需求标题加红字并用 🔴 兜底，卡点原因同样标红，逾期信息保持原色。
+    const notes = [r.blocked ? `卡点：${red(clean(r.blockReason))}` : "", isAnyOverdue(r, today) ? `逾期 ${daysOverdue(r.expectedDate!, today)} 天 · 优先级：${PRIORITY_LABELS[r.priority]}（期望上线/完成 ${r.expectedDate}）` : ""].filter(Boolean).join("；");
+    const title = r.blocked ? `${BLOCKED_MARK} **${red(clean(r.title))}**` : `**${clean(r.title)}**`;
+    return `- ${title} · ${clean(team)}\n  ${notes} · 负责人：${clean(r.owner || "未指定")}`;
   });
+  const dueToday = dueTodayRequirements(allRequirements, today);
+  // 今日待上线紧随异常明细，历史待归档之前；没有待上线需求时整块隐藏。
+  const dueTodaySection = dueToday.length
+    ? `\n\n**今日待上线（${dueToday.length} 项）**\n${dueToday.map(r => {
+      const team = allTeams.find(t => t.id === r.teamId)?.name || "未分配团队";
+      return `- **${clean(r.title)}** · ${clean(team)} · 优先级：${PRIORITY_LABELS[r.priority]} · 负责人：${clean(r.owner || "未指定")}`;
+    }).join("\n")}`
+    : "";
   const pendingArchiveTeams = countPendingArchiveByTeam(allRequirements, allTeams, refNow);
   const pendingArchiveCount = pendingArchiveTeams.reduce((sum, item) => sum + item.count, 0);
   const archiveHeader = pendingArchiveCount > 0 ? ` · ${pendingArchiveCount} 项历史待归档` : "";
@@ -67,6 +101,6 @@ export function composeDigest(allRequirements: Requirement[], allTeams: Team[], 
     : "";
   const merged = [...new Set([...pendingItems, ...items])];
   const title = `Horus 每日异常摘要 · ${today}`;
-  const markdown = `## ${title}\n\n> ${blockedCount} 项卡点 · ${overdueCount} 项逾期${archiveHeader}${pendingItems.length ? " · 含上次未送达摘要" : ""}\n\n${merged.length ? merged.join("\n\n") : "所有需求有序推进，暂无卡点或逾期。"}${archiveSection}${appLink ? `\n\n[打开 Horus 工作台](${appLink})` : ""}`;
-  return { title, markdown, blockedCount, overdueCount, pendingArchiveCount, pendingArchiveTeams, merged };
+  const markdown = `## ${title}\n\n> ${blockedCount} 项卡点 · ${overdueCount} 项逾期${archiveHeader}${pendingItems.length ? " · 含上次未送达摘要" : ""}\n\n${merged.length ? merged.join("\n\n") : "所有需求有序推进，暂无卡点或逾期。"}${dueTodaySection}${archiveSection}${appLink ? `\n\n[打开 Horus 工作台](${appLink})` : ""}`;
+  return { title, markdown, blockedCount, overdueCount, dueTodayCount: dueToday.length, dueToday, pendingArchiveCount, pendingArchiveTeams, merged };
 }

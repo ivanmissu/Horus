@@ -5,7 +5,7 @@ import { ArrowUpRight, Bell, Check, ExternalLink, Eye, EyeOff, Info, Link2, Save
 import { useWorkspace } from "./workspace-context";
 import { Badge, EmptyState, Spinner, TimePicker } from "./ui";
 import { PageHeading } from "./requirement-views";
-import { countPendingArchiveByTeam } from "@/lib/digest";
+import { countPendingArchiveByTeam, dueTodayRequirements } from "@/lib/digest";
 import { daysOverdue, isAnyOverdue, isScheduled, PRIORITY_LABELS, todayString } from "@/lib/domain";
 import { embeddedAuthHeaders } from "@/lib/embedded-session";
 
@@ -67,7 +67,12 @@ export function NotificationsPage() {
   const alerts = active.filter(r => r.blocked || isAnyOverdue(r, data.now));
   const pendingArchiveTeams = countPendingArchiveByTeam(data.requirements, data.teams, data.now);
   const pendingArchiveCount = pendingArchiveTeams.reduce((sum, item) => sum + item.count, 0);
-  const alertNote = (r: (typeof alerts)[number]) => [r.blocked ? `卡点：${r.blockReason}` : "", isAnyOverdue(r, data.now) ? `逾期 ${daysOverdue(r.expectedDate!, data.now)} 天 · 优先级：${PRIORITY_LABELS[r.priority]}（期望上线/完成 ${r.expectedDate}）` : ""].filter(Boolean).join("；");
+  // 与钉钉摘要一致：卡点需求的标题与卡点原因标红（钉钉侧为 <font color="#FF0000">，这里用红色文字示意）。
+  const overdueNote = (r: (typeof alerts)[number]) => isAnyOverdue(r, data.now) ? `逾期 ${daysOverdue(r.expectedDate!, data.now)} 天 · 优先级：${PRIORITY_LABELS[r.priority]}（期望上线/完成 ${r.expectedDate}）` : "";
+  const alertNote = (r: (typeof alerts)[number]) => [r.blocked ? `卡点：${r.blockReason}` : "", overdueNote(r)].filter(Boolean).join("；");
+  // 今日待上线：今天到期、仍在流程中且未进入卡点/逾期异常区的需求，为 0 时整个区块隐藏。
+  const dueToday = dueTodayRequirements(data.requirements, data.now);
+  const teamName = (teamId: string) => data.teams.find(t => t.id === teamId)?.name || "未分配团队";
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (credentialState !== "ready") return;
@@ -98,7 +103,7 @@ export function NotificationsPage() {
             <Badge tone={data.settings.hasWebhook ? "green" : "neutral"}>{data.settings.hasWebhook ? <><Check size={11} />已配置</> : "待连接"}</Badge>
           </div>
           <div className="notification-form-body">
-            <div className="notification-toggle-row"><div><strong>每日异常摘要</strong><p>自动汇总卡点清单、全部逾期需求与各团队历史待归档数量</p></div><button className={`toggle desktop-edit ${enabled ? "on" : ""}`} type="button" role="switch" aria-checked={enabled} aria-label="启用每日自动推送" disabled={!scheduledDigestAvailable} title={!scheduledDigestAvailable ? "Vercel 部署暂未配置定时任务；目前仅支持手动测试发送" : undefined} onClick={() => setEnabled(!enabled)}><span /></button></div>
+            <div className="notification-toggle-row"><div><strong>每日异常摘要</strong><p>自动汇总卡点清单、全部逾期需求、今日待上线与各团队历史待归档数量</p></div><button className={`toggle desktop-edit ${enabled ? "on" : ""}`} type="button" role="switch" aria-checked={enabled} aria-label="启用每日自动推送" disabled={!scheduledDigestAvailable} title={!scheduledDigestAvailable ? "Vercel 部署暂未配置定时任务；目前仅支持手动测试发送" : undefined} onClick={() => setEnabled(!enabled)}><span /></button></div>
             {credentialState === "loading" && <div className="notification-credential-status" role="status"><Spinner />正在加载已保存的机器人配置…</div>}
             {credentialState === "error" && <div className="notification-credential-error" role="alert">{credentialError}<button className="text-button" type="button" onClick={reloadCredentials}>重新加载</button></div>}
             <div className="form-stack">
@@ -123,8 +128,8 @@ export function NotificationsPage() {
       </div>
       <aside className="notification-preview-column">
         <div className="preview-label"><Eye size={15} />消息预览<span>Markdown</span></div>
-        <div className="notification-preview"><div className="preview-bot-header"><span className="dingtalk-icon"><Bell size={19} /></span><div><strong>Horus 研发助手</strong><span>机器人</span><p>每天 {time} · 异常摘要</p></div></div><div className="preview-message"><h3>Horus 每日异常摘要</h3><span className="preview-date">{todayString(data.now).replaceAll("-", ".")}</span><div className="preview-callout">{blocked.length} 项卡点 · {overdue.length} 项逾期{pendingArchiveCount > 0 ? ` · ${pendingArchiveCount} 项历史待归档` : ""}</div>{alerts.length ? alerts.slice(0, 3).map(r => <div className="preview-alert" key={r.id}><strong>{r.title}</strong><p>{alertNote(r)}</p><span>{data.teams.find(t => t.id === r.teamId)?.name} · {r.owner || "未指定负责人"}</span></div>) : <p className="preview-all-good">所有需求有序推进，暂无卡点或逾期。</p>}{alerts.length > 3 && <p className="preview-more">另有 {alerts.length - 3} 项异常，将一并包含在摘要中</p>}{pendingArchiveCount > 0 && <div className="preview-archive-summary"><strong>历史待归档：</strong><span>{pendingArchiveTeams.map(item => `${item.name} ${item.count} 项`).join(" · ")}</span></div>}<Link href="/" className="preview-workspace-link">打开 Horus 工作台<ArrowUpRight size={14} /></Link></div><p className="preview-footer">这是实时数据预览，不代表已发送</p></div>
-        <div className="settings-help-card notification-help"><h3>只在需要时，提醒你</h3><p>一条消息看清团队的卡点、逾期风险与历史待归档数量，不把群聊变成需求流水账。</p><div className="notification-rule-chips"><Badge tone="orange">卡点清单</Badge><span>+</span><Badge tone="red">全部逾期</Badge><span>+</span><Badge tone="amber">历史待归档计数</Badge></div></div>
+        <div className="notification-preview"><div className="preview-bot-header"><span className="dingtalk-icon"><Bell size={19} /></span><div><strong>Horus 研发助手</strong><span>机器人</span><p>每天 {time} · 异常摘要</p></div></div><div className="preview-message"><h3>Horus 每日异常摘要</h3><span className="preview-date">{todayString(data.now).replaceAll("-", ".")}</span><div className="preview-callout">{blocked.length} 项卡点 · {overdue.length} 项逾期{pendingArchiveCount > 0 ? ` · ${pendingArchiveCount} 项历史待归档` : ""}</div>{alerts.length ? alerts.slice(0, 3).map(r => <div className={`preview-alert${r.blocked ? " blocked" : ""}`} key={r.id}><strong>{r.blocked && "🔴 "}{r.title}</strong><p>{r.blocked ? <><span className="preview-blocked">卡点：{r.blockReason}</span>{overdueNote(r) ? `；${overdueNote(r)}` : ""}</> : alertNote(r)}</p><span>{data.teams.find(t => t.id === r.teamId)?.name} · {r.owner || "未指定负责人"}</span></div>) : <p className="preview-all-good">所有需求有序推进，暂无卡点或逾期。</p>}{alerts.length > 3 && <p className="preview-more">另有 {alerts.length - 3} 项异常，将一并包含在摘要中</p>}{dueToday.length > 0 && <div className="preview-today"><strong>今日待上线（{dueToday.length} 项）</strong><ul>{dueToday.slice(0, 3).map(r => <li key={r.id}>{r.title} · {teamName(r.teamId)} · 优先级：{PRIORITY_LABELS[r.priority]} · 负责人：{r.owner || "未指定"}</li>)}</ul>{dueToday.length > 3 && <p className="preview-more">另有 {dueToday.length - 3} 项今日待上线</p>}</div>}{pendingArchiveCount > 0 && <div className="preview-archive-summary"><strong>历史待归档：</strong><span>{pendingArchiveTeams.map(item => `${item.name} ${item.count} 项`).join(" · ")}</span></div>}<Link href="/" className="preview-workspace-link">打开 Horus 工作台<ArrowUpRight size={14} /></Link></div><p className="preview-footer">这是实时数据预览，不代表已发送</p></div>
+        <div className="settings-help-card notification-help"><h3>只在需要时，提醒你</h3><p>一条消息看清团队的卡点（标红）、逾期风险、今日待上线与历史待归档数量，不把群聊变成需求流水账。</p><div className="notification-rule-chips"><Badge tone="orange">卡点清单（标红）</Badge><span>+</span><Badge tone="red">全部逾期</Badge><span>+</span><Badge tone="amber">今日待上线</Badge><span>+</span><Badge tone="neutral">历史待归档计数</Badge></div></div>
       </aside>
     </div>
     <section className="card delivery-log"><div className="table-card-heading"><h2>推送记录<span className="small-label">最近 20 次</span></h2>{data.settings.pendingCount > 0 && <Badge tone="neutral">{data.settings.pendingCount} 项待合并重试</Badge>}</div>{data.logs.length ? <div className="management-table-scroll"><table className="management-table"><thead><tr><th>推送时间</th><th>状态</th><th>摘要</th><th>备注</th></tr></thead><tbody>{data.logs.map(log => <tr key={log.id}><td>{new Date(log.createdAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false })}</td><td><Badge tone={log.status === "success" ? "green" : "neutral"}>{log.status === "success" ? "已送达" : "待重试"}</Badge></td><td>{log.summary}</td><td className="subtle">{log.error || "机器人已确认接收"}</td></tr>)}</tbody></table></div> : <EmptyState title="还没有推送记录" description="保存机器人配置并发送一次测试，记录将显示在这里。" />}</section>

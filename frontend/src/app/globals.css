@@ -441,3 +441,10 @@ body{font-family:"Inter Variable","Noto Sans SC Variable",-apple-system,BlinkMac
 .preview-archive-summary{margin:0 0 13px;padding-top:12px;border-top:1px dashed #efe8f6;font-size:10.5px;line-height:1.8;color:#8390a2}
 .preview-archive-summary strong{font-weight:550;color:#657084}
 .notification-rule-chips{flex-wrap:wrap}
+.preview-alert.blocked strong,.preview-alert p .preview-blocked{color:#cc4a3f}
+.preview-today{margin:16px 0 13px;padding-top:12px;border-top:1px dashed #efe8f6;font-size:10.5px;line-height:1.9;color:#8390a2}
+.preview-today>strong{display:block;font-weight:550;color:#657084;margin-bottom:5px}
+.preview-today ul{margin:0;padding:0;list-style:none}
+.preview-today li{position:relative;padding-left:12px}
+.preview-today li+li{margin-top:3px}
+.preview-today li::before{content:"·";position:absolute;left:2px;color:#b7c0cd}
