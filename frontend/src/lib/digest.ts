@@ -9,8 +9,8 @@ export const clean = (value: string) => value.replace(/[\r\n]/g, " ").replace(/(
  * 色值必须是双引号包裹的 6 位十六进制，PC 与手机端才会同时渲染（英文色名仅 PC 生效）。
  */
 const red = (value: string) => `<font color="#FF0000">${value}</font>`;
-/** 兜底标识：个别客户端不渲染 font 标签时，卡点需求依然一眼可辨。 */
-const BLOCKED_MARK = "🔴";
+/** 卡点标签：红字 + 加粗；需求标题保持普通加粗黑字，不加 🔴 等额外装饰。 */
+const BLOCKED_LABEL = `**${red("卡点：")}**`;
 
 export type TeamArchiveCount = { teamId: string; name: string; count: number };
 
@@ -80,10 +80,9 @@ export function composeDigest(allRequirements: Requirement[], allTeams: Team[], 
   const overdueCount = current.filter(r => isAnyOverdue(r, today)).length;
   const items = current.filter(r => r.blocked || isAnyOverdue(r, today)).map(r => {
     const team = allTeams.find(t => t.id === r.teamId)?.name || "";
-    // 卡点信息标红：需求标题加红字并用 🔴 兜底，卡点原因同样标红，逾期信息保持原色。
-    const notes = [r.blocked ? `卡点：${red(clean(r.blockReason))}` : "", isAnyOverdue(r, today) ? `逾期 ${daysOverdue(r.expectedDate!, today)} 天 · 优先级：${PRIORITY_LABELS[r.priority]}（期望上线/完成 ${r.expectedDate}）` : ""].filter(Boolean).join("；");
-    const title = r.blocked ? `${BLOCKED_MARK} **${red(clean(r.title))}**` : `**${clean(r.title)}**`;
-    return `- ${title} · ${clean(team)}\n  ${notes} · 负责人：${clean(r.owner || "未指定")}`;
+    // 卡点信息标红：「卡点：」标签标红并加粗，卡点原因标红但不加粗；标题与逾期信息保持原色。
+    const notes = [r.blocked ? `${BLOCKED_LABEL}${red(clean(r.blockReason))}` : "", isAnyOverdue(r, today) ? `逾期 ${daysOverdue(r.expectedDate!, today)} 天 · 优先级：${PRIORITY_LABELS[r.priority]}（期望上线/完成 ${r.expectedDate}）` : ""].filter(Boolean).join("；");
+    return `- **${clean(r.title)}** · ${clean(team)}\n  ${notes} · 负责人：${clean(r.owner || "未指定")}`;
   });
   const dueToday = dueTodayRequirements(allRequirements, today);
   // 今日待上线紧随异常明细，历史待归档之前；没有待上线需求时整块隐藏。

@@ -41,20 +41,26 @@ assert.doesNotMatch(digest.markdown, /待归档/, "全局无历史未归档时�
 assert.doesNotMatch(digest.markdown, /高优逾期/, "摘要不再把逾期收窄成高优逾期");
 
 const line = title => digest.merged.find(item => item.includes(title));
-// 钉钉 markdown 没有官方颜色语法，卡点信息靠 <font color="#FF0000">（双引号 + 6 位十六进制）标红，并用 🔴 兜底。
+// 钉钉 markdown 没有官方颜色语法，卡点信息靠 <font color="#FF0000">（双引号 + 6 位十六进制）标红。
 const RED = text => `<font color="#FF0000">${text}</font>`;
-assert.match(line("需求 1"), /卡点：<font color="#FF0000">等待安全团队确认<\/font>；逾期 3 天 · 优先级：高（期望上线\/完成 2026-10-18）/);
+// 「卡点：」标签标红并加粗；卡点原因只标红；需求标题保持普通加粗黑字，不再加 🔴。
+const BLOCKED_LABEL = `**${RED("卡点：")}**`;
+assert.match(line("需求 1"), /\*\*<font color="#FF0000">卡点：<\/font>\*\*<font color="#FF0000">等待安全团队确认<\/font>；逾期 3 天 · 优先级：高（期望上线\/完成 2026-10-18）/);
 assert.match(line("需求 2"), /逾期 11 天 · 优先级：中（期望上线\/完成 2026-10-10）/);
 assert.match(line("需求 3"), /逾期 1 天 · 优先级：低（期望上线\/完成 2026-10-20）/);
-assert.match(line("需求 7"), /^- 🔴 \*\*<font color="#FF0000">需求 7<\/font>\*\* · 平台组\n {2}卡点：<font color="#FF0000">等待第三方接口<\/font> · 负责人：林小满$/m);
+assert.match(line("需求 7"), /^- \*\*需求 7\*\* · 平台组\n {2}\*\*<font color="#FF0000">卡点：<\/font>\*\*<font color="#FF0000">等待第三方接口<\/font> · 负责人：林小满$/m);
 assert.ok(!line("需求 4") && !line("需求 5") && !line("需求 6"), "未到期、已上线、未填日期的需求都不推送");
 
-// 标红范围：卡点需求的标题与卡点原因标红，逾期信息保持原色；无卡点的逾期需求既不标红也不加 🔴。
-assert.ok(line("需求 1").startsWith(`- 🔴 **${RED("需求 1")}** · 平台组`), "卡点需求的标题标红并带 🔴 兜底");
-assert.ok(line("需求 1").includes(`卡点：${RED("等待安全团队确认")}`), "卡点原因标红");
+// 标红范围：「卡点：」标签标红加粗，卡点原因只标红；需求标题保持普通加粗黑字，不带 🔴 兜底。
+assert.ok(line("需求 1").startsWith("- **需求 1** · 平台组"), "卡点需求的标题保持普通加粗黑字");
+assert.ok(line("需求 1").includes(`${BLOCKED_LABEL}${RED("等待安全团队确认")}`), "「卡点：」加粗标红，原因标红");
+assert.ok(!line("需求 1").includes(`**${RED("等待安全团队确认")}**`), "卡点原因不加粗");
+assert.ok(!line("需求 1").includes("🔴"), "去掉 🔴 兜底标识");
+assert.ok(!line("需求 1").includes(RED("需求 1")), "标题不再标红");
 assert.ok(!line("需求 1").includes(RED("逾期")), "逾期信息保持原色");
 assert.ok(line("需求 2").startsWith("- **需求 2** · 平台组"), "无卡点的逾期需求不改标题样式");
 assert.ok(!line("需求 2").includes("<font") && !line("需求 2").includes("🔴"), "无卡点的逾期需求不标红");
+assert.doesNotMatch(digest.markdown, /🔴/, "整条摘要不再出现 🔴");
 assert.match(digest.markdown, /\[打开 Horus 工作台\]\(https:\/\/horus\.example\.com\)/);
 
 // 优先级用简短标签，避免「高优先级 · 优先级：高优先级」这类重复表述
