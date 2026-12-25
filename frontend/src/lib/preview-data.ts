@@ -53,6 +53,8 @@ const samples: Sample[] = [
   ["infra", "CI/CD 构建缓存优化", 5, 2, "medium", 4, "陆川"],
   // A second due-but-blocked example for the infrastructure team.
   ["infra", "生产环境日志链路升级", 13, 3, "medium", 0, "陆川", "等待基础资源扩容审批"],
+  // Due today, still in flight and not blocked: this is what the digest's 「今日待上线」 section shows.
+  ["platform", "监控告警规则收敛上线", 4, 2, "medium", 0, "张铭"],
 ];
 const requirements: Requirement[] = samples.map(([teamId, title, age, stage, priority, expected, owner, block], index) => ({
   id: index + 1, teamId, title, description: `推进${title}，提升团队交付质量。`, priority, owner,
